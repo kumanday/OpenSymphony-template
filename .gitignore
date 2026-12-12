@@ -37,3 +37,9 @@ logs/
 !.opensymphony/memory/
 .opensymphony/memory/*
 !.opensymphony/memory/memory.yaml
+
+# Local graph files outside the default memory root and frozen v3 catalogs
+*.lbug
+*.lbug.*
+*.duckdb
+*.duckdb.*

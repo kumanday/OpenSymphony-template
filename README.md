@@ -12,9 +12,19 @@ OpenSymphony is an autonomous orchestration system that runs coding agents (via 
 
 Click **"Use this template"** at the top of this page to create a new repository from this template.
 
+For an existing Git checkout with an origin, use `opensymphony init` with
+the v4 CLI. It fetches the starter workflow, skills and PR template, asks
+about your project, branch and review provider, and initializes memory.
+Review the generated files before committing. For an existing OpenSymphony
+installation, see [Upgrade an existing project](#upgrade-an-existing-project).
+
 ### 2. Configure WORKFLOW.md
 
-Update the following placeholders in `WORKFLOW.md`:
+When using the GitHub template directly, replace `YOUR-TARGET-BRANCH` with
+the local branch name (for example `main`) and `YOUR-REVIEW-PROVIDER` with
+`none`, `codex` or `openhands`. Disable the bundled OpenHands review workflow
+when using another provider or none. The push, pull and land skills and Code Graph
+use the branch marker. Configure the project and repository too:
 
 ```yaml
 project_slug: "YOUR-PROJECT-SLUG"  # From Linear project URL
@@ -52,7 +62,7 @@ openhands:
 
 ### 5. Set Up GitHub
 
-1. Create the `symphony` label (applied to all PRs created by OpenSymphony).
+1. Set your maintainers in `.github/CODEOWNERS`. Create the `symphony` label for PRs.
    Go to **Issues → Labels → New label**.
 
 2. Set `GITHUB_TOKEN` environment variable with repo access
@@ -78,8 +88,7 @@ openhands:
    4. Enable **Code review** for the repository and turn on **Automatic
       reviews** so every newly opened PR gets an initial review.
    5. No GitHub Actions workflow, secret, or `review-this` label is needed.
-      After the automatic first scan, agents request exactly two more full
-      scans by commenting exactly `@codex review`.
+      Follow the review ledger and stop after a clean scan.
 
    **Option B — OpenHands PR Review plugin** (pay-per-token with your own
    LLM API key):
@@ -97,10 +106,9 @@ openhands:
 
       See [OpenHands PR Review Plugin](https://github.com/OpenHands/extensions/tree/main/plugins/pr-review) for full documentation.
 
-   With either provider, every PR receives exactly eight full scans: one
-   automatic scan when the PR opens and seven explicit re-triggers. Findings are
-   batched between scans. Fixes made after scan 8 receive exact-commit local
-   review instead of starting a ninth full scan.
+   When review is active, count the opening review. Request another scan
+   only when fixes change the head. Stop after a clean result or eight scans,
+   then review any remaining fixes locally at the exact commit.
 
 ### 6. Generate Implementation Plan
 
@@ -157,6 +165,7 @@ opensymphony debug YOUR-ISSUE-ID
 │       ├── create-implementation-plan/  # Generate implementation plan
 │       ├── land/             # PR merge workflow
 │       ├── linear/           # Linear GraphQL operations
+│       ├── opensymphony-memory/  # Dependency evidence and handoffs
 │       ├── pull/             # Branch sync workflow
 │       └── push/             # PR creation workflow
 ├── .github/
@@ -171,6 +180,45 @@ opensymphony debug YOUR-ISSUE-ID
 ├── config.yaml               # Runtime config for `opensymphony run`
 └── README.md                 # This file
 ```
+
+## Project memory in v4
+
+For a direct template checkout run `opensymphony memory init` once. Check
+`opensymphony memory status`. The CLI creates `.opensymphony/memory/memory.yaml`.
+Review that file before committing it. Keep the LadybugDB graph, logs and
+private evidence local. Store backups and extraction archives outside the
+repository. The run loop captures completed work by default. Automatic
+archival is off. See [memory configuration](https://github.com/kumanday/OpenSymphony/blob/main/docs/memory.md).
+
+Before planning, consult direct dependencies and verify their citations in the
+checkout. Use `code.graph.context` for bounded discovery when an index is
+available and `opensymphony memory context --issue APP-42 --paths src/parser.rs --include-code-intel` to refresh live
+evidence for the current issue. The [memory skill](.agents/skills/opensymphony-memory/SKILL.md)
+covers fallback behavior, review changes and the exact workpad format.
+
+Keep a reusable decision, warning or lesson under `### Engineering handoff`.
+Use the same format for safe, independently verifiable evidence in the
+[PR description](.github/pull_request_template.md). A merged PR can supply
+evidence even when the tracker issue is archived. Omit routine entries and
+private details. Review recovered proposals before relying on them.
+
+### Upgrade an existing project
+
+Use the v4 CLI in an initialized project with `WORKFLOW.md` and `config.yaml`.
+Preview and apply only the workflow changes.
+
+```sh
+opensymphony update --memory-directives --dry-run
+opensymphony update --memory-directives
+git diff -- WORKFLOW.md
+```
+
+The offline command preserves custom steps and stops on conflicting handoffs.
+Keep project instructions outside the managed block. Compare customized skills
+and PR templates separately. Plain `opensymphony update` refreshes upstream
+skills and can overwrite local skill edits. For DuckDB projects follow the
+[graph upgrade guide](https://github.com/kumanday/OpenSymphony/blob/main/docs/graph-upgrade.md)
+before starting v4. Keep the original catalog and executable until verification.
 
 ## Workflow Process
 
@@ -257,7 +305,8 @@ repo. They are not commands implemented by the `opensymphony` CLI.
 | `convert-tasks-to-linear` | Create Linear issues from markdown tasks |
 | `commit` | Format commits with proper messages |
 | `push` | Create/update PRs |
-| `pull` | Sync branch with origin/main |
+| `pull` | Sync with the configured target branch |
+| `opensymphony-memory` | Check dependency guidance and capture engineering handoffs |
 | `land` | Merge PR after approval |
 | `linear` | Direct Linear GraphQL operations |
 
