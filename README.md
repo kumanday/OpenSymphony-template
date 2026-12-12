@@ -200,7 +200,9 @@ Keep a reusable decision, warning or lesson under `### Engineering handoff`.
 Use the same format for safe, independently verifiable evidence in the
 [PR description](.github/pull_request_template.md). A merged PR can supply
 evidence even when the tracker issue is archived. Omit routine entries and
-private details. Review recovered proposals before relying on them.
+private details. Run `opensymphony memory lint --pr-body < draft.md` locally
+before posting. It checks formatting and common private references. Review
+the intended audience and citations yourself. Review recovered proposals before relying on them.
 
 ### Upgrade an existing project
 
