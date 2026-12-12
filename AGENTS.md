@@ -90,6 +90,20 @@ This file provides persistent context for AI agents working on this repository.
 # 3. Run tests
 ```
 
+## Project memory
+
+For configured projects, use the `opensymphony-memory` skill before planning
+and on review or resume. Verify dependency handoffs against this checkout.
+Use scoped graph discovery to locate unfamiliar code and live source and tests
+to check conclusions. Record how applicable guidance changes the plan.
+
+Maintain optional `### Engineering handoff` entries in the workpad as reusable
+findings emerge. Keep the PR version independently verifiable and safe for its
+audience. Never publish private tracker text, environment details or secrets.
+Use the fields and limits in `WORKFLOW.md`. Check citations after review.
+Keep local databases, private capsules, recovery archives and credentials out
+of Git. Inspect generated configuration before committing it.
+
 ## PR Requirements
 
 Before submitting a PR:
