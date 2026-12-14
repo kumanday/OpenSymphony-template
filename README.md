@@ -134,15 +134,30 @@ Or manually create `docs/tasks/` with one markdown file per task containing:
 Use the repo's `convert-tasks-to-linear` skill with your coding agent to turn
 `docs/tasks/` into Linear parent issues, sub-issues, and blocker
 relationships. The skill definition lives at
-`.agents/skills/convert-tasks-to-linear/SKILL.md`.
+`.agents/skills/convert-tasks-to-linear/SKILL.md`. The converter uses the
+GraphQL queries in `.agents/skills/linear/queries/` to read existing issues,
+publish tasks, and link dependencies.
 
-The repo-local `linear` skill ships checked-in `issue_create.graphql`,
-`issue_update.graphql`, and `issue_relation_create.graphql` assets so task
-conversion can stay on the supported GraphQL path.
+For a single repository, the default `legacy_single` mode accepts tasks
+without a repository label. For a project spanning multiple repositories,
+add these fields to `docs/tasks/task-package.yaml`.
 
-OpenSymphony does not currently provide a built-in task-conversion CLI
-subcommand; use the `convert-tasks-to-linear` skill or create the issues
-manually.
+```yaml
+routingMode: project_set
+repositoryAliases: [api, web]
+```
+
+Give each leaf task exactly one alias from that list in its Markdown
+frontmatter. Use either `repository: api` or `labels: ["repo:api"]`. Leave
+parent tasks unbound. The converter checks the bindings before publishing
+and updates the managed `repo:` and `area:` labels while preserving other
+Linear labels.
+
+Preview the task order locally before publishing to Linear.
+
+```bash
+uv run --script .agents/skills/convert-tasks-to-linear/scripts/convert_tasks_to_linear.py dry-run
+```
 
 ### 8. Run OpenSymphony
 
