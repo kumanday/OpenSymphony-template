@@ -128,6 +128,11 @@ Keep both current.
   current head and allow at most eight scans total. Stop on a clean no-issues or
   👍 result; re-trigger only after remediation changes the head. After scan 8,
   use exact-commit local review for later fixes instead of requesting scan 9.
+- Manual approval is the default. For opted-in repositories, verify the
+  trusted workflow checks CI and a clean Codex review on the exact PR head
+  before squash merge. Treat a hold label or unresolved review as blocking.
+  Keep changes to enforcement and releases under human control. Follow the
+  merge policy in `WORKFLOW.md` when an attached PR has already landed.
 - <!-- Add repository-specific review rules here: security-sensitive paths,
   architecture invariants, required validation commands. -->
 
