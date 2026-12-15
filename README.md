@@ -62,8 +62,8 @@ openhands:
 
 ### 5. Set Up GitHub
 
-1. Set your maintainers in `.github/CODEOWNERS`. Create the `symphony` label for PRs.
-   Go to **Issues → Labels → New label**.
+1. Set your maintainers in `.github/CODEOWNERS`. For manual approval, the
+   `symphony` label is optional. Create it under **Issues → Labels → New label**.
 
 2. Set `GITHUB_TOKEN` environment variable with repo access
 
@@ -128,7 +128,7 @@ Remove `--dry-run` to write the files for review. Follow the
 [operator guide](https://github.com/kumanday/OpenSymphony/blob/develop/docs/review-gated-auto-merge.md)
 to deploy the trusted workflow on the default branch, configure required
 checks on `develop` and enable `OPENSYMPHONY_AUTO_MERGE`. Create the
-`symphony-ready`, `human-review` and `do-not-merge` labels before activation.
+`symphony`, `symphony-ready`, `human-review` and `do-not-merge` labels before activation.
 Keep the repository switch off while changing enforcement.
 
 The worker opens a non-draft PR with `symphony`. It adds `symphony-ready`
