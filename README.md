@@ -110,6 +110,37 @@ openhands:
    only when fixes change the head. Stop after a clean result or eight scans,
    then review any remaining fixes locally at the exact commit.
 
+#### Optional automatic merge into `develop`
+
+New projects use manual approval. To opt in, select Codex review and
+`develop` as the PR target. Use an OpenSymphony CLI that lists
+`--auto-merge` in `opensymphony update --help`. Preview the files in
+your initialized checkout. Substitute the exact CI check names your
+project requires for the example names below.
+
+```bash
+opensymphony update --auto-merge review-gated \
+  --required-check rust --required-check acp-windows \
+  --required-check typescript --dry-run
+```
+
+Remove `--dry-run` to write the files for review. Follow the
+[operator guide](https://github.com/kumanday/OpenSymphony/blob/develop/docs/review-gated-auto-merge.md)
+to deploy the trusted workflow on the default branch, configure required
+checks on `develop` and enable `OPENSYMPHONY_AUTO_MERGE`. Create the
+`symphony-ready`, `human-review` and `do-not-merge` labels before activation.
+Keep the repository switch off while changing enforcement.
+
+The worker opens a non-draft PR with `symphony`. It adds `symphony-ready`
+only after validation, a feedback sweep starting in Linear, and a clean
+review of the current commit. A new push requires fresh evidence.
+`human-review` or `do-not-merge` keeps a PR under manual control. Keep
+promotions to `main` manual.
+
+To stop automatic merges, turn off the repository switch first. Reconcile
+required checks before retiring the gate with
+`opensymphony update --auto-merge manual`. Review and commit the changes.
+
 ### 6. Generate Implementation Plan
 
 Create a detailed implementation plan with structured tasks:

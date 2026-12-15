@@ -146,9 +146,9 @@ workflow.
 
 - `Backlog` -> out of scope for this workflow; do not modify.
 - `Todo` -> queued; immediately transition to `In Progress` before active work.
-  - Special case: if a PR is already attached, treat as feedback/rework loop (run full PR feedback sweep, address or explicitly push back, revalidate, return to `Human Review`).
+  - For an attached PR, reconcile any confirmed merge first. For an open PR, sweep feedback, revalidate and follow the merge policy.
 - `In Progress` -> implementation actively underway.
-- `Human Review` -> PR is attached and validated; waiting on human approval.
+- `Human Review` -> monitor the validated PR for a decision or a verified merge.
 - `Merging` -> approved by human; execute the `land` skill flow (do not call `gh pr merge` directly).
 - `Rework` -> reviewer requested changes; planning + implementation required.
 - `Done` -> terminal state; no further action required.
@@ -160,16 +160,15 @@ workflow.
 3. Route to the matching flow:
    - `Backlog` -> do not modify issue content/state; stop and wait for human to move it to `Todo`.
    - `Todo` -> immediately move to `In Progress`, then ensure bootstrap workpad comment exists (create if missing), then start execution flow.
-     - If PR is already attached, start by reviewing the latest Linear issue comments and all open PR comments, then decide required changes vs explicit pushback responses.
+     - For an attached PR, check the current attempt under the merge policy before starting any rework.
    - `In Progress` -> continue execution flow from current scratchpad comment.
    - `Human Review` -> wait and poll for decision/review updates.
    - `Merging` -> on entry, open and follow `.agents/skills/land/SKILL.md`; do not call `gh pr merge` directly.
    - `Rework` -> run rework flow.
    - `Done` -> do nothing and shut down.
 4. Check whether a PR already exists for the current branch and whether it is closed.
-   - For `Todo`, `In Progress`, or `Rework`: if a branch PR exists and is `CLOSED` or `MERGED`, treat prior branch work as non-reusable for this run.
-   - For `Todo`, `In Progress`, or `Rework`: create a fresh branch from `origin/<target-branch>` and restart execution flow as a new attempt.
-   - For `Human Review` or `Merging`: if the attached PR is already `MERGED`, do **not** reset the branch; update the workpad/dashboard as needed and move the issue to `Done`.
+   - First check the attached PR for the current attempt using the merge policy below. Reconcile a confirmed merge before considering a replacement branch.
+   - For `Todo`, `In Progress` or `Rework`, start a fresh branch from `origin/<target-branch>` if the previous PR was closed without merging or belongs to a superseded attempt.
 5. For `Todo` tickets, do startup sequencing in this exact order:
    - `update_issue(..., state: "In Progress")`
    - find/create `## Agent Harness Workpad` bootstrap comment
@@ -255,6 +254,48 @@ Target branch: `YOUR-TARGET-BRANCH`
 Use the configured local branch name for PRs, workspace sync and Code Graph
 indexing. Fetch `origin/<target-branch>` before checking indexed evidence.
 
+## Review-gated auto-merge
+
+Use manual approval by default. Only the repository's trusted merge workflow
+can squash an eligible PR into `develop` automatically. The operator must
+install and enable the policy. Keep promotions to `main` and changes to merge
+enforcement manual. Never enable native auto-merge, bypass checks, or issue a
+merge command from a worker.
+
+Check `.github/opensymphony-auto-merge.json` on the trusted default
+branch. Apply the following rules only when its mode is `review-gated`
+and the operator has enabled `OPENSYMPHONY_AUTO_MERGE`. Eligible PRs
+must be ready for review, originate in this repository, target `develop`
+and use Codex review. If the policy is unavailable or ambiguous, stay
+on the manual path.
+
+- Open each managed PR with `symphony` and keep that label. Leave
+  `symphony-ready` absent until the final feedback sweep. Before a push
+  or when new feedback blocks the PR, remove `symphony-ready` and verify
+  its removal. Keep `human-review` and `do-not-merge` holds in place.
+- After every push, verify the current head. A review of a different commit,
+  a reaction alone or a local review after the scan limit cannot authorize
+  automatic landing. Follow the review ledger below.
+- Add `symphony-ready` only after completing step 11 of the execution
+  phase for this head. Check Linear before GitHub, confirm issue linkage
+  and require passing CI and `code-review-clean`. Confirm the head
+  immediately before and after labeling. Withdraw readiness on a mismatch.
+  If evidence is missing or a human hold applies, leave readiness off.
+- While an expected scan is running, wait for its result. If the gate
+  reports stale evidence, check who reviewed which commit before requesting
+  a fresh scan. A missing review cannot be replaced by a green CI run.
+- While eligible, monitor the PR in `In Progress`. Repeat the feedback
+  sweep whenever the head, checks, or feedback change. Use the manual
+  path when the workflow cannot establish eligibility.
+
+For both manual and automatic merges, check the current attempt's
+attached PR on resume and during every sweep. When GitHub reports `MERGED`,
+verify repository, target and head. Finish the workpad and handoff, record
+the merge commit and move the issue to `Done` so normal capture and cleanup
+can run. If required work remains or the PR identity is ambiguous, escalate
+for human review. A green check or a closed, unmerged PR never establishes
+completion.
+
 ## Automated AI PR review
 
 Active review provider: `YOUR-REVIEW-PROVIDER`
@@ -271,8 +312,8 @@ Active review provider: `YOUR-REVIEW-PROVIDER`
 
 Both providers post standard GitHub reviews with inline comments. Every PR gets
 at least one and at most eight completed full-PR scans when a provider is active:
-the automatic scan at PR creation, then only the re-triggers needed after the
-review finds issues and remediation changes the head. Treat findings from either
+the automatic scan at PR creation, then fresh scans when remediation,
+including a CI fix, changes the head. Treat findings from either
 provider identically under the PR feedback sweep protocol below.
 
 Track completed scans in the single workpad with scan number, reviewed head SHA,
@@ -364,9 +405,10 @@ When a ticket has an attached PR, run this protocol before moving to `Human Revi
 7. Record the completed scan and reviewed head SHA in the workpad review ledger.
 8. If the completed scan is clean for the current head and no actionable
    feedback remains, end automated review. Do not re-trigger it.
-9. If findings caused remediation changes, and fewer than eight full scans have
-   completed, re-trigger one full review using `Automated AI PR review`, then
-   repeat this sweep for the new head.
+9. If remediation changes the head, including a CI or conflict fix, check for
+   an existing review of the new commit. With an active provider, fewer than
+   eight scans completed and no scan running or completed for that commit,
+   request one full review using `Automated AI PR review`. Repeat the sweep.
    - Do **not** re-trigger at PR creation; the automatic review is scan 1.
    - Never have more than one requested scan running at a time.
 10. After scan 8, do not request another automated review. If scan 8 produces
@@ -428,16 +470,18 @@ Use this only when completion is blocked by missing required tools or missing au
     - Stop after a clean scan. At the eight-scan limit, verify any remaining
       fixes by exact-commit local review. Resolve feedback and rerun checks.
     - Re-open and refresh the workpad before state transition so `Plan`, `Acceptance Criteria`, and `Validation` exactly match completed work.
-12. Only then move issue to `Human Review`.
+12. Apply the merge policy. Reconcile a confirmed merge. For an eligible
+    open PR, mark readiness and monitor in `In Progress`. Otherwise move
+    the validated PR to `Human Review`.
     - Exception: if blocked by missing required non-GitHub tools/auth per the blocked-access escape hatch, move to `Human Review` with the blocker brief and explicit unblock actions.
 13. For `Todo` tickets that already had a PR attached at kickoff:
     - Ensure all existing PR feedback was reviewed and resolved, including inline review comments (code changes or explicit, justified pushback response).
     - Ensure branch was pushed with any required updates.
-    - Then move to `Human Review`.
+    - Apply step 12 to the current PR.
 
 ## Step 3: Human Review and merge handling
 
-1. When the issue is in `Human Review`, do not code or change ticket content.
+1. In `Human Review`, monitor without coding. After the sweep below, reconcile a confirmed merge before resuming work or waiting for approval.
 2. On every `Human Review` poll cycle, fetch feedback in this order before doing anything else:
    - latest Linear issue comments
    - top-level PR comments (`gh pr view --comments`)
@@ -452,20 +496,19 @@ Use this only when completion is blocked by missing required tools or missing au
    - a new Linear issue comment from the operator is actionable feedback
    - a new top-level PR comment is actionable feedback
    - a failing required PR check is actionable feedback even if no human comment was left
-5. If any actionable feedback or failing required check is present, move the issue to `Rework` and follow the rework flow.
+5. For an open PR with actionable feedback or a failing required check, withdraw any worker readiness label first, move the issue to `Rework` and follow the rework flow.
    - Preserve the review ledger through rework. At the eight-scan limit,
      review subsequent changes locally against the exact commit.
    - Do not wait for an inline review comment when a Linear comment, top-level PR comment, or failing check already requires action.
-6. If approved, human moves the issue to `Merging`.
+6. For an open PR on the manual path, a human signals approval by moving the issue to `Merging`.
 7. When the issue is in `Merging`, first inspect the attached PR state.
-   - If the PR is already `MERGED`, update the workpad/dashboard and move the issue directly to `Done`.
-   - If the PR is still open, re-run the PR feedback sweep protocol one final time. Do not proceed if:
+   - If the PR is already `MERGED`, reconcile it under the merge policy.
+   - For an open PR, run a final feedback sweep. Stop for any of these conditions.
    - Any critical/major feedback remains unaddressed (no code change or pushback reply)
    - Required checks are failing
    - Required validation items from the ticket are incomplete
-   Wait for the human to move the issue to `Merging` only when genuinely ready.
 8. If the PR is still open, open and follow `.agents/skills/land/SKILL.md` to perform the repo-specific final merge-readiness checks and handoff. Do not call `gh pr merge` directly.
-9. Continue polling while the issue remains in `Merging`. As soon as the attached PR is observed in `MERGED` state, move the issue to `Done`.
+9. Continue polling while the issue remains in `Merging`. Apply the merge policy as soon as the attached PR lands.
 
 ## Step 4: Rework handling
 
@@ -490,12 +533,12 @@ For most code review feedback (addressing comments, small fixes, requested tweak
 5. Re-run validation/tests to ensure changes are correct.
    - Always inspect current PR checks (`gh pr view --json statusCheckRollup`) before declaring feedback addressed.
    - If any required check is failing, treat that as unfinished rework even if the latest review text is positive.
-6. After pushing follow-up commits that resolve review findings, consult the
+6. After pushing any remediation commit, including a CI fix, consult the
    workpad review ledger. Request one full scan only when the current head has
    not received a clean scan and fewer than eight scans have completed. A clean
    scan for the unchanged head ends the cycle. At the ceiling, use exact-commit
    local review and never request scan 9.
-7. Move the issue back to `Human Review` once all feedback is addressed.
+7. Once all feedback is addressed, repeat steps 10–12 of the execution phase for the current PR.
 
 **Preserve review history**: Keeping the same PR preserves all discussion context, review threads, and decision history. Reviewers can see incremental changes rather than starting from scratch.
 
@@ -535,8 +578,7 @@ For major rework:
 
 ## Guardrails
 
-- If the branch PR is already closed/merged, do not reuse that branch or prior implementation state for continuation.
-- For closed/merged branch PRs, create a new branch from `origin/<target-branch>` and restart from reproduction/planning as if starting fresh.
+- Reconcile merged work before creating a replacement branch. For a closed, unmerged PR or a superseded attempt, use a fresh branch from `origin/<target-branch>`.
 - **Do not close an open PR for minor feedback or incremental changes** - address feedback in the same branch/PR to preserve review history and discussion context.
 - Only close a PR and start fresh for major rework (fundamentally flawed approach, unrecoverable branch, or completely changed scope).
 - If issue state is `Backlog`, do not modify it; wait for human to move it to `Todo`.
