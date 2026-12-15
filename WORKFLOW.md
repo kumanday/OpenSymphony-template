@@ -281,6 +281,11 @@ on the manual path.
   and require passing CI and `code-review-clean`. Confirm the head
   immediately before and after labeling. Withdraw readiness on a mismatch.
   If evidence is missing or a human hold applies, leave readiness off.
+- Once readiness is verified in an enabled project, you may run
+  `gh workflow run review-gated-auto-merge.yml` on the default branch
+  without inputs to avoid waiting for the scheduled check. This requests
+  a fresh evaluation of all open PRs targeting `develop`. Never dispatch
+  a PR revision or enable repository settings from a worker.
 - While an expected scan is running, wait for its result. If the gate
   reports stale evidence, check who reviewed which commit before requesting
   a fresh scan. A missing review cannot be replaced by a green CI run.
