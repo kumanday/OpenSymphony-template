@@ -149,10 +149,8 @@ command.
 - Set `waiting_for` to `human` for a decision or merge approval, `checks` for CI
   or a trusted auto-merge, `review` for a code review, and `external` for quota,
   credentials or access.
-- Use `until` with a `wake_at` time for changes OpenSymphony cannot see. These
-  are GitHub mergeability and a Codex review that may finish with only a 👍
-  reaction, with no comment or `code-review-clean` check. Set `wake_at` at least
-  15 minutes ahead.
+- Use `until` with a `wake_at` time at least 15 minutes ahead for changes
+  OpenSymphony cannot see, such as GitHub mergeability.
 - Do not post a comment or edit the workpad only to say that you are waiting.
 
 ## Related skills
