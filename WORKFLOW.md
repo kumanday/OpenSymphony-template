@@ -9,6 +9,9 @@ tracker:
     - Human Review
     - Merging
     - Rework
+  # Tracked by OpenSymphony without starting a worker.
+  waiting_states:
+    - Human Review
   terminal_states:
     - Done
     - Closed
@@ -81,7 +84,7 @@ Continuation context:
 - This is retry attempt #{{ attempt }} because the ticket is still in an active state.
 - Resume from the current workspace state instead of restarting from scratch.
 - Do not repeat already-completed investigation or validation unless needed for new code changes.
-- Do not end the turn while the issue remains in an active state unless you are blocked by missing required permissions/secrets.
+- Keep working while anything is actionable. End the turn when the work is complete, when you are blocked by missing required permissions/secrets, or when you report a wait (see `Waiting`).
   {% endif %}
 
 Issue context:
@@ -101,7 +104,7 @@ No description provided.
 Instructions:
 
 1. This is an unattended orchestration session. Never ask a human to perform follow-up actions.
-2. Only stop early for a true blocker (missing required auth/permissions/secrets). If blocked, record it in the workpad and move the issue according to workflow.
+2. Only stop early for a true blocker (missing required auth/permissions/secrets) or to report a wait (see `Waiting`). If blocked, record it in the workpad and move the issue according to workflow.
 3. Final message must report completed actions and blockers only. Do not include "next steps for user".
 
 Work only in the provided repository copy. Do not touch any other path.
@@ -133,6 +136,23 @@ workflow.
 - Operate autonomously end-to-end unless blocked by missing requirements, secrets, or permissions.
 - Use the blocked-access escape hatch only for true external blockers (missing required tools/auth) after exhausting documented fallbacks.
 
+## Waiting
+
+OpenSymphony watches the issue and its attached PR without model use and starts
+you only when something changed. When nothing is actionable, write
+`.opensymphony/worker-disposition.json` as your last step and end the turn. The
+file format is at the end of this prompt. Never poll, sleep or run a watch
+command.
+
+- Finish all available work first, including feedback, workpad and dashboard
+  updates.
+- Set `waiting_for` to `human` for a decision or merge approval, `checks` for CI
+  or a trusted auto-merge, `review` for a code review, and `external` for quota,
+  credentials or access.
+- Use `until` with a `wake_at` time at least 15 minutes ahead for changes
+  OpenSymphony cannot see, such as GitHub mergeability.
+- Do not post a comment or edit the workpad only to say that you are waiting.
+
 ## Related skills
 
 - `linear`: interact with Linear.
@@ -140,7 +160,7 @@ workflow.
 - `opensymphony-memory`: consult dependency evidence, recheck changed guidance and record transferable decisions.
 - `push`: keep remote branch current and publish updates.
 - `pull`: keep branch updated with latest `origin/<target-branch>` before handoff.
-- `land`: when ticket reaches `Merging`, explicitly open and follow `.agents/skills/land/SKILL.md`, which includes the `land` loop.
+- `land`: when ticket reaches `Merging`, explicitly open and follow `.agents/skills/land/SKILL.md`, which covers final readiness and handoff.
 
 ## Status map
 
@@ -148,7 +168,7 @@ workflow.
 - `Todo` -> queued; immediately transition to `In Progress` before active work.
   - For an attached PR, reconcile any confirmed merge first. For an open PR, sweep feedback, revalidate and follow the merge policy.
 - `In Progress` -> implementation actively underway.
-- `Human Review` -> monitor the validated PR for a decision or a verified merge.
+- `Human Review` -> validated PR awaits a decision or merge; OpenSymphony watches it and starts you when something changes.
 - `Merging` -> approved by human; execute the `land` skill flow (do not call `gh pr merge` directly).
 - `Rework` -> reviewer requested changes; planning + implementation required.
 - `Done` -> terminal state; no further action required.
@@ -158,11 +178,11 @@ workflow.
 1. Fetch the issue by explicit ticket ID.
 2. Read the current state.
 3. Route to the matching flow:
-   - `Backlog` -> do not modify issue content/state; stop and wait for human to move it to `Todo`.
+   - `Backlog` -> do not modify issue content/state; end the turn. A human moves it to `Todo`.
    - `Todo` -> immediately move to `In Progress`, then ensure bootstrap workpad comment exists (create if missing), then start execution flow.
      - For an attached PR, check the current attempt under the merge policy before starting any rework.
    - `In Progress` -> continue execution flow from current scratchpad comment.
-   - `Human Review` -> wait and poll for decision/review updates.
+   - `Human Review` -> you were started because something changed; follow Step 3.
    - `Merging` -> on entry, open and follow `.agents/skills/land/SKILL.md`; do not call `gh pr merge` directly.
    - `Rework` -> run rework flow.
    - `Done` -> do nothing and shut down.
@@ -286,11 +306,11 @@ on the manual path.
   without inputs to avoid waiting for the scheduled check. This requests
   a fresh evaluation of all open PRs targeting `develop`. Never dispatch
   a PR revision or enable repository settings from a worker.
-- While an expected scan is running, wait for its result. If the gate
+- While an expected scan is running, report the wait and end the turn. If the gate
   reports stale evidence, check who reviewed which commit before requesting
   a fresh scan. A missing review cannot be replaced by a green CI run.
-- While eligible, monitor the PR in `In Progress`. Repeat the feedback
-  sweep whenever the head, checks, or feedback change. Use the manual
+- While eligible, keep the issue in `In Progress`, report the wait and end
+  the turn. Repeat the feedback sweep each time OpenSymphony starts you. Use the manual
   path when the workflow cannot establish eligibility.
 
 For both manual and automatic merges, check the current attempt's
@@ -405,7 +425,8 @@ When a ticket has an attached PR, run this protocol before moving to `Human Revi
    - The goal is for the reviewer to see your response in context and easily track resolution status.
 5. Update the workpad plan/checklist to include each feedback item and its resolution status.
 6. For the current scan, batch accepted findings into one remediation push,
-   re-run validation, reply in the originating threads, and wait for checks.
+   re-run validation and reply in the originating threads. If checks are still
+   running and nothing else is actionable, report the wait and end the turn.
    Do not request a review merely because a push occurred.
 7. Record the completed scan and reviewed head SHA in the workpad review ledger.
 8. If the completed scan is clean for the current head and no actionable
@@ -467,7 +488,7 @@ Use this only when completion is blocked by missing required tools or missing au
     - Do not include PR URL in the workpad comment; keep PR linkage on the issue via attachment/link fields.
     - Add a short `### Confusions` section at the bottom when any part of task execution was unclear/confusing, with concise bullets.
     - Do not post any additional completion summary comment.
-11. Before moving to `Human Review`, poll PR feedback and checks:
+11. Before moving to `Human Review`, check PR feedback and checks. If checks or a review are still running, report the wait and end the turn:
     - Read the PR `Manual QA Plan` comment (when present) and use it to sharpen UI/runtime test coverage for the current change.
     - Run the full PR feedback sweep protocol.
     - Confirm PR checks are passing (green) after the latest changes.
@@ -476,8 +497,8 @@ Use this only when completion is blocked by missing required tools or missing au
       fixes by exact-commit local review. Resolve feedback and rerun checks.
     - Re-open and refresh the workpad before state transition so `Plan`, `Acceptance Criteria`, and `Validation` exactly match completed work.
 12. Apply the merge policy. Reconcile a confirmed merge. For an eligible
-    open PR, mark readiness and monitor in `In Progress`. Otherwise move
-    the validated PR to `Human Review`.
+    open PR, mark readiness, keep the issue in `In Progress` and report the
+    wait. Otherwise move the validated PR to `Human Review`. End the turn.
     - Exception: if blocked by missing required non-GitHub tools/auth per the blocked-access escape hatch, move to `Human Review` with the blocker brief and explicit unblock actions.
 13. For `Todo` tickets that already had a PR attached at kickoff:
     - Ensure all existing PR feedback was reviewed and resolved, including inline review comments (code changes or explicit, justified pushback response).
@@ -486,17 +507,17 @@ Use this only when completion is blocked by missing required tools or missing au
 
 ## Step 3: Human Review and merge handling
 
-1. In `Human Review`, monitor without coding. After the sweep below, reconcile a confirmed merge before resuming work or waiting for approval.
-2. On every `Human Review` poll cycle, fetch feedback in this order before doing anything else:
+1. In `Human Review`, do not code. After the sweep below, reconcile a confirmed merge before resuming work or waiting for approval.
+2. OpenSymphony starts you in `Human Review` only when something changed. Fetch feedback once, in this order, before doing anything else:
    - latest Linear issue comments
    - top-level PR comments (`gh pr view --comments`)
    - inline PR review comments (`gh api repos/<owner>/<repo>/pulls/<pr>/comments`)
    - PR review summaries/states (`gh pr view --json reviews,reviewDecision`)
    - PR check state (`gh pr view --json statusCheckRollup`)
-3. Poll silently by default while the issue remains in `Human Review`.
+3. If nothing is actionable, write `.opensymphony/worker-disposition.json` and end the turn. Never poll or sleep.
    - Do not add a new Linear comment.
-   - Do not rewrite the workpad comment just because a poll happened, the retry counter increased, or the PR is still waiting on the same human decision.
-   - Only update the single workpad comment when something materially changes: new actionable feedback arrives, approval/review/check/mergeability state changes, the ticket leaves `Human Review`, or you need a one-time escalation after an unusually long stall.
+   - Do not rewrite the workpad comment while the PR is still waiting on the same human decision.
+   - Only update the single workpad comment when something materially changes: new actionable feedback arrives, approval/review/check/mergeability state changes, or the ticket leaves `Human Review`.
 4. Treat all human feedback channels as authoritative, not just inline review comments:
    - a new Linear issue comment from the operator is actionable feedback
    - a new top-level PR comment is actionable feedback
@@ -504,7 +525,7 @@ Use this only when completion is blocked by missing required tools or missing au
 5. For an open PR with actionable feedback or a failing required check, withdraw any worker readiness label first, move the issue to `Rework` and follow the rework flow.
    - Preserve the review ledger through rework. At the eight-scan limit,
      review subsequent changes locally against the exact commit.
-   - Do not wait for an inline review comment when a Linear comment, top-level PR comment, or failing check already requires action.
+   - Act without an inline review comment when a Linear comment, top-level PR comment, or failing check already requires action.
 6. For an open PR on the manual path, a human signals approval by moving the issue to `Merging`.
 7. When the issue is in `Merging`, first inspect the attached PR state.
    - If the PR is already `MERGED`, reconcile it under the merge policy.
@@ -513,7 +534,7 @@ Use this only when completion is blocked by missing required tools or missing au
    - Required checks are failing
    - Required validation items from the ticket are incomplete
 8. If the PR is still open, open and follow `.agents/skills/land/SKILL.md` to perform the repo-specific final merge-readiness checks and handoff. Do not call `gh pr merge` directly.
-9. Continue polling while the issue remains in `Merging`. Apply the merge policy as soon as the attached PR lands.
+9. If the PR is ready and only the merge is outstanding, keep the issue in `Merging`, report the wait and end the turn. OpenSymphony starts you again when the PR lands. Then apply the merge policy.
 
 ## Step 4: Rework handling
 
@@ -586,7 +607,7 @@ For major rework:
 - Reconcile merged work before creating a replacement branch. For a closed, unmerged PR or a superseded attempt, use a fresh branch from `origin/<target-branch>`.
 - **Do not close an open PR for minor feedback or incremental changes** - address feedback in the same branch/PR to preserve review history and discussion context.
 - Only close a PR and start fresh for major rework (fundamentally flawed approach, unrecoverable branch, or completely changed scope).
-- If issue state is `Backlog`, do not modify it; wait for human to move it to `Todo`.
+- If issue state is `Backlog`, do not modify it. A human moves it to `Todo`.
 - Do not edit the issue body/description for planning or progress tracking.
 - Use exactly one persistent workpad comment (`## Agent Harness Workpad`) per issue.
 - If comment editing fails, use the repo-local `linear` helper with `queries/comment_update.graphql` before reporting a blocker.
@@ -603,7 +624,7 @@ For major rework:
 - Never ask a review bot (Codex or OpenHands) to implement, fix, or push changes; implement all fixes in this workspace through the normal flow.
 - Do not move to `Human Review` unless the `Completion bar before Human Review` is satisfied.
 - **Never merge or allow merge of a PR with outstanding critical feedback or failing checks.** This includes not moving to `Merging` if feedback sweep shows unresolved comments.
-- In `Human Review`, do not make changes; wait and poll.
+- In `Human Review`, do not make changes; report the wait and end the turn.
 - If state is terminal (`Done`), do nothing and shut down.
 - Keep issue text concise, specific, and reviewer-oriented.
 - If blocked and no workpad exists yet, add one blocker comment describing blocker, impact, and next unblock action.

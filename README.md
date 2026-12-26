@@ -283,6 +283,9 @@ before starting v4. Keep the original catalog and executable until verification.
 The main orchestration configuration. Key sections:
 
 - `tracker.project_slug` - Your Linear project
+- `tracker.waiting_states` - Active states OpenSymphony watches without starting a
+  worker. OpenSymphony 4.2.3 and earlier reject this setting. See
+  [waiting and service tiers](https://github.com/kumanday/OpenSymphony/blob/main/docs/waiting-and-service-tiers.md).
 - `hooks.after_create` - How to clone your repo
 - `openhands.conversation.agent.llm.model` - LLM model selection
 
